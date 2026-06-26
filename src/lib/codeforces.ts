@@ -37,23 +37,33 @@ export type CFRatingChange = {
   newRating: number;
 };
 
+import { createServerFn } from "@tanstack/react-start";
+
 const BASE = "https://codeforces.com/api";
 
-async function cf<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`);
-  const json = await res.json();
-  if (json.status !== "OK") throw new Error(json.comment || "Codeforces API error");
-  return json.result as T;
-}
+const cfFetch = createServerFn({ method: "GET" })
+  .validator((path: string) => path)
+  .handler(async ({ data: path }) => {
+    const res = await fetch(`${BASE}${path}`);
+    const json = await res.json();
+    if (json.status !== "OK") throw new Error(json.comment || "Codeforces API error");
+    return json.result;
+  });
 
 export const getUserInfo = (handle: string) =>
-  cf<CFUser[]>(`/user.info?handles=${encodeURIComponent(handle)}`).then((r) => r[0]);
+  cfFetch({ data: `/user.info?handles=${encodeURIComponent(handle)}` }).then(
+    (r) => (r as CFUser[])[0],
+  );
 
 export const getUserSubmissions = (handle: string, count = 1000) =>
-  cf<CFSubmission[]>(`/user.status?handle=${encodeURIComponent(handle)}&from=1&count=${count}`);
+  cfFetch({
+    data: `/user.status?handle=${encodeURIComponent(handle)}&from=1&count=${count}`,
+  }) as Promise<CFSubmission[]>;
 
 export const getUserRating = (handle: string) =>
-  cf<CFRatingChange[]>(`/user.rating?handle=${encodeURIComponent(handle)}`);
+  cfFetch({ data: `/user.rating?handle=${encodeURIComponent(handle)}` }) as Promise<
+    CFRatingChange[]
+  >;
 
 // ---------- Analysis ----------
 
@@ -193,14 +203,14 @@ export function recommendProblems(
 }
 
 export async function getProblemPool() {
-  const res = await fetch(`${BASE}/problemset.problems`);
-  const json = await res.json();
-  if (json.status !== "OK") return [];
-  return json.result.problems as {
-    contestId: number;
-    index: string;
-    name: string;
-    rating?: number;
-    tags: string[];
-  }[];
+  const result = (await cfFetch({ data: "/problemset.problems" })) as {
+    problems: {
+      contestId: number;
+      index: string;
+      name: string;
+      rating?: number;
+      tags: string[];
+    }[];
+  };
+  return result.problems;
 }
